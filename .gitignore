@@ -36,7 +36,7 @@ bench_runs.txt
 
 # ---- 外部依赖（不在仓库内，按需本地准备） ----
 cef_binary/
-qt/
+
 
 # ---- 系统 ----
 Thumbs.db

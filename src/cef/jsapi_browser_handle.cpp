@@ -11,6 +11,33 @@ namespace cef {
 
 namespace {
 
+// DevTools 窗口的客户端：页面加载完成后把面板切到 Console。
+class DevToolsClient final : public CefClient,
+                             public CefLifeSpanHandler,
+                             public CefLoadHandler {
+ public:
+  // CefClient
+  CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
+  CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
+
+  // CefLoadHandler
+  void OnLoadEnd(CefRefPtr<CefBrowser> browser,
+                 CefRefPtr<CefFrame> frame,
+                 int /*httpStatusCode*/) override {
+    if (!frame->IsMain()) {
+      return;
+    }
+    // DevTools 前端暴露的 DevToolsAPI；不可用时保持默认面板，不影响窗口打开。
+    frame->ExecuteJavaScript(
+        "if (window.DevToolsAPI && DevToolsAPI.showPanel) "
+        "{ DevToolsAPI.showPanel('console'); }",
+        frame->GetURL(), 0);
+  }
+
+ private:
+  IMPLEMENT_REFCOUNTING(DevToolsClient);
+};
+
 // multi_threaded_message_loop 下 CreateBrowser 只能在 CEF UI 线程调用。
 class CreateBrowserTask final : public CefTask {
  public:
@@ -226,6 +253,36 @@ void BrowserHandleImpl::OnRenderProcessTerminated(
   if (observer_) {
     observer_->OnRenderProcessTerminated();
   }
+}
+
+bool BrowserHandleImpl::OnPreKeyEvent(CefRefPtr<CefBrowser> browser,
+                                      const CefKeyEvent& event,
+                                      CefEventHandle /*os_event*/,
+                                      bool* is_keyboard_shortcut) {
+  CEF_REQUIRE_UI_THREAD();
+  // 每个浏览器实例各绑一份：Ctrl+F8 打开该标签页对应的 DevTools 控制台。
+  if (event.type != KEYEVENT_RAWKEYDOWN ||
+      event.windows_key_code != VK_F8 ||
+      (event.modifiers & EVENTFLAG_CONTROL_DOWN) == 0) {
+    return false;
+  }
+  if (is_keyboard_shortcut) {
+    *is_keyboard_shortcut = true;
+  }
+  ShowDevToolsConsole(browser);
+  return true;
+}
+
+void BrowserHandleImpl::ShowDevToolsConsole(CefRefPtr<CefBrowser> browser) {
+  if (!browser || !browser->IsValid()) {
+    return;
+  }
+  CefWindowInfo window_info;
+  window_info.SetAsPopup(nullptr, "DevTools");
+  CefBrowserSettings settings;
+  // 已打开时 ShowDevTools 只会聚焦现有窗口，不会重复创建。
+  browser->GetHost()->ShowDevTools(window_info, nullptr, settings,
+                                   CefPoint());
 }
 
 }  // namespace cef

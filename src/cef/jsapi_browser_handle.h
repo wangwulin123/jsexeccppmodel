@@ -11,6 +11,7 @@
 
 #include "include/cef_browser.h"
 #include "include/cef_client.h"
+#include "include/cef_keyboard_handler.h"
 #include "include/cef_life_span_handler.h"
 #include "include/cef_request_handler.h"
 #include "jsapi_cef/runtime.h"
@@ -42,7 +43,8 @@ class BrowserHost {
 // 对外操作（改尺寸/关闭/跳转）从任意线程投递到 CEF UI 线程执行。
 class BrowserHandleImpl final : public CefClient,
                                 public CefLifeSpanHandler,
-                                public CefRequestHandler {
+                                public CefRequestHandler,
+                                public CefKeyboardHandler {
  public:
   BrowserHandleImpl(BrowserHost* host,
                     std::shared_ptr<jsapi_bridge::JsApiBrowserBridge> bridge,
@@ -63,6 +65,7 @@ class BrowserHandleImpl final : public CefClient,
   // CefClient
   CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
   CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
+  CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override { return this; }
   bool OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
                                 CefRefPtr<CefFrame> frame,
                                 CefProcessId source_process,
@@ -78,7 +81,16 @@ class BrowserHandleImpl final : public CefClient,
                                  int error_code,
                                  const CefString& error_string) override;
 
+  // CefKeyboardHandler
+  // 快捷键 Ctrl+F8：打开当前页面的 DevTools 控制台（Console 面板）。
+  bool OnPreKeyEvent(CefRefPtr<CefBrowser> browser,
+                     const CefKeyEvent& event,
+                     CefEventHandle os_event,
+                     bool* is_keyboard_shortcut) override;
+
  private:
+  void ShowDevToolsConsole(CefRefPtr<CefBrowser> browser);
+
   BrowserHost* host_ = nullptr;
   std::shared_ptr<jsapi_bridge::JsApiBrowserBridge> bridge_;
   std::shared_ptr<BrowserObserver> observer_;
